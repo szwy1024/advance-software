@@ -6,6 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.database import engine, Base
 from app.redis_client import init_pool, close_pool
+from app.scheduler import start_scheduler, stop_scheduler
 import app.models  # noqa: F401  确保所有模型注册到 metadata
 from app.routers import auth, users, courses
 from app.routers.ws import router as ws_router
@@ -17,8 +18,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     await init_pool()
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+    start_scheduler()
     yield
     # Shutdown
+    await stop_scheduler()
     await close_pool()
     await engine.dispose()
 
