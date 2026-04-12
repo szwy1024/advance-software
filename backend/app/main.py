@@ -5,6 +5,8 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.database import engine, Base
+import app.models  # noqa: F401  确保所有模型注册到 metadata
+from app.routers import auth, users, courses
 
 
 @asynccontextmanager
@@ -24,6 +26,11 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# 注册路由
+app.include_router(auth.router)
+app.include_router(users.router)
+app.include_router(courses.router)
 
 
 @app.get("/api/health")
