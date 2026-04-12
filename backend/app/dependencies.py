@@ -2,10 +2,10 @@
 
 from datetime import datetime, timedelta, timezone
 
+import bcrypt
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jose import JWTError, jwt
-from passlib.context import CryptContext
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -13,17 +13,15 @@ from app.config import settings
 from app.database import get_db
 from app.models.user import User
 
-# ---- 密码哈希 ----
-
-pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+# ---- 密码哈希 (bcrypt 直接调用，兼容 bcrypt>=5.0) ----
 
 
 def hash_password(plain: str) -> str:
-    return pwd_context.hash(plain)
+    return bcrypt.hashpw(plain.encode(), bcrypt.gensalt()).decode()
 
 
 def verify_password(plain: str, hashed: str) -> bool:
-    return pwd_context.verify(plain, hashed)
+    return bcrypt.checkpw(plain.encode(), hashed.encode())
 
 
 # ---- JWT 工具 ----
