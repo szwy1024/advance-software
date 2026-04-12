@@ -7,6 +7,8 @@ const keyword = ref('')
 const loading = ref(true)
 const msg = ref('')
 
+const dayNames = { 1: '周一', 2: '周二', 3: '周三', 4: '周四', 5: '周五', 6: '周六', 7: '周日' }
+
 async function fetchCourses() {
   loading.value = true
   try {
@@ -63,7 +65,7 @@ onMounted(fetchCourses)
         <div>
           <div class="font-medium text-gray-800">{{ c.name }}</div>
           <div class="text-xs text-gray-500 mt-1">
-            {{ c.course_code }} · {{ c.teacher_name || '未知教师' }} · 周{{ c.day_of_week }} 第{{ c.start_period }}-{{ c.end_period }}节 · {{ c.week_schedule }}周
+            {{ c.course_code }} · {{ c.teacher_name || '未知教师' }} · {{ dayNames[c.day_of_week] }} 第{{ c.start_period }}-{{ c.end_period }}节 · {{ c.week_schedule }}周
           </div>
         </div>
         <button @click="enroll(c.id, c.name)"

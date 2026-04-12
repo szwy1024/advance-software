@@ -12,6 +12,7 @@ const loading = ref(true)
 
 // 顶层调用 composable（确保 onBeforeUnmount 注册 & refs 可追踪）
 const {
+  connected,
   onlineCount,
   totalEnrolled,
   realtimeStats,
@@ -58,8 +59,15 @@ onMounted(async () => {
             <h3 class="text-lg font-semibold text-gray-800">{{ currentCourse.name }}</h3>
             <p class="text-sm text-gray-500 mt-1">{{ currentCourse.course_code }} · {{ currentCourse.teacher_name }}</p>
           </div>
-          <div class="text-xs text-gray-400">
-            刷新周期: {{ currentCourse.epoch_interval }} 分钟
+          <div class="flex items-center gap-4">
+            <!-- 连接状态指示灯 -->
+            <div class="flex items-center gap-1.5">
+              <span class="inline-block w-2.5 h-2.5 rounded-full" :class="connected ? 'bg-green-500' : 'bg-red-500'"></span>
+              <span class="text-xs text-gray-500">{{ connected ? '已连接' : '未连接' }}</span>
+            </div>
+            <div class="text-xs text-gray-400">
+              刷新周期: {{ currentCourse.epoch_interval }} 分钟
+            </div>
           </div>
         </div>
       </div>

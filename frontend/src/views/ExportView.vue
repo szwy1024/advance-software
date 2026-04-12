@@ -1,7 +1,6 @@
 <script setup>
 import { ref, onMounted } from 'vue'
 import api from '@/api/request'
-import { user } from '@/stores/auth'
 
 const courses = ref([])
 const selectedCourse = ref(null)
@@ -41,7 +40,18 @@ async function handleExport() {
     window.URL.revokeObjectURL(url)
     msg.value = '导出成功'
   } catch (e) {
-    msg.value = '导出失败'
+    // blob 模式下错误响应也是 Blob，需解析出 JSON detail
+    if (e.response?.data instanceof Blob) {
+      try {
+        const text = await e.response.data.text()
+        const json = JSON.parse(text)
+        msg.value = json.detail || '导出失败'
+      } catch {
+        msg.value = '导出失败'
+      }
+    } else {
+      msg.value = e.response?.data?.detail || '导出失败'
+    }
   } finally {
     loading.value = false
   }
