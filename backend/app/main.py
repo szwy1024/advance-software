@@ -5,15 +5,21 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.database import engine, Base
+from app.redis_client import init_pool, close_pool
 import app.models  # noqa: F401  确保所有模型注册到 metadata
 from app.routers import auth, users, courses
+from app.routers.ws import router as ws_router
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    # Startup
+    await init_pool()
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
     yield
+    # Shutdown
+    await close_pool()
     await engine.dispose()
 
 
@@ -31,6 +37,7 @@ app.add_middleware(
 app.include_router(auth.router)
 app.include_router(users.router)
 app.include_router(courses.router)
+app.include_router(ws_router)
 
 
 @app.get("/api/health")

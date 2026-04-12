@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
 from app.dependencies import RoleChecker, get_current_user
+from app.ws_manager import get_online_count
 from app.models.course import Course, StudentCourse
 from app.models.emoji import EpochStatistics
 from app.models.user import User
@@ -315,7 +316,7 @@ async def get_current_course(
                     teacher_name=teacher_name,
                     epoch_interval=course.epoch_interval,
                     current_epoch=current_epoch,
-                    online_count=0,  # 由 Redis 在线集合提供，4.2 阶段实现
+                    online_count=await get_online_count(course.id),
                     total_enrolled=total_enrolled,
                 )
             )
