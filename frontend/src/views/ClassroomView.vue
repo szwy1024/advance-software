@@ -28,7 +28,7 @@ onMounted(async () => {
     const res = await api.get('/api/courses/schedule/current')
     if (res.data.data) {
       currentCourse.value = res.data.data
-      connect(currentCourse.value.id)
+      connect(currentCourse.value.course_id)
     } else {
       noCourse.value = true
     }
