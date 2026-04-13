@@ -145,12 +145,12 @@ onMounted(() => {
         </div>
         <div>
           <label class="block text-xs text-gray-500 mb-1">起始节次</label>
-          <input v-model.number="form.start_period" type="number" min="1" max="10"
+          <input v-model.number="form.start_period" type="number" min="1" max="15"
             class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-500" />
         </div>
         <div>
           <label class="block text-xs text-gray-500 mb-1">结束节次</label>
-          <input v-model.number="form.end_period" type="number" min="1" max="10"
+          <input v-model.number="form.end_period" type="number" min="1" max="15"
             class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-500" />
         </div>
         <div>
@@ -160,7 +160,7 @@ onMounted(() => {
         </div>
         <div>
           <label class="block text-xs text-gray-500 mb-1">刷新周期(分钟)</label>
-          <input v-model.number="form.epoch_interval" type="number" min="5" max="10"
+          <input v-model.number="form.epoch_interval" type="number" min="5" max="15"
             class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-500" />
         </div>
       </div>
