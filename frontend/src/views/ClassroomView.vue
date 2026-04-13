@@ -64,9 +64,10 @@ onMounted(async () => {
       // 并行加载聊天记录和历史统计，同时连接 WS
       connect(courseId)
 
-      const [chatRes, statsRes] = await Promise.allSettled([
+      const [chatRes, statsRes, realtimeRes] = await Promise.allSettled([
         api.get(`/api/courses/${courseId}/chat`),
         api.get(`/api/courses/${courseId}/statistics/today`),
+        api.get(`/api/courses/${courseId}/realtime`),
       ])
 
       if (chatRes.status === 'fulfilled' && chatRes.value.data.data) {
@@ -74,6 +75,9 @@ onMounted(async () => {
       }
       if (statsRes.status === 'fulfilled' && statsRes.value.data.data) {
         historyEpochs.value = statsRes.value.data.data
+      }
+      if (realtimeRes.status === 'fulfilled' && realtimeRes.value.data.data) {
+        realtimeStats.value = realtimeRes.value.data.data
       }
     } else {
       noCourse.value = true

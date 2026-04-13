@@ -17,6 +17,10 @@ const pieChart = shallowRef(null)
 const barRef = ref(null)  // DOM ref
 const pieRef = ref(null)  // DOM ref
 
+// ---- 历史时段 ECharts 实例池 ----
+const historyCharts = ref([]) // { epoch, chart }[]
+const historyContainerRef = ref(null)
+
 // ---- 聊天输入 ----
 const chatInput = ref('')
 const chatListRef = ref(null)
@@ -39,16 +43,21 @@ function scrollChatToBottom() {
 
 watch(() => props.chatMessages?.length, scrollChatToBottom)
 
-// ---- 柱状图 Option ----
-const barColors = ['#ef4444', '#f97316', '#eab308', '#22c55e', '#3b82f6', '#6366f1']
+// ---- 颜色和标签（6分共用） ----
+const scoreLabels = ['1分 完全不懂', '2分 不太懂', '3分 有点懂', '4分 基本懂', '5分 懂了', '6分 完全理解']
+const scoreColors = ['#ef4444', '#f97316', '#eab308', '#22c55e', '#3b82f6', '#6366f1']
 
+// ---- 柱状图 Option ----
 function getBarOption(dist) {
   const data = [1, 2, 3, 4, 5, 6].map((k) => ({
     value: dist?.[String(k)] ?? 0,
-    itemStyle: { color: barColors[k - 1] },
+    itemStyle: { color: scoreColors[k - 1] },
   }))
   return {
-    tooltip: { trigger: 'axis' },
+    tooltip: { trigger: 'axis', formatter: (params) => {
+      const p = params[0]
+      return `${p.name}<br/>${scoreLabels[p.dataIndex]}：<b>${p.value}</b> 人`
+    }},
     grid: { top: 30, bottom: 30, left: 40, right: 10 },
     xAxis: { type: 'category', data: ['1分', '2分', '3分', '4分', '5分', '6分'] },
     yAxis: { type: 'value', minInterval: 1 },
@@ -56,39 +65,86 @@ function getBarOption(dist) {
   }
 }
 
-// ---- 饼图 Option ----
+// ---- 饼图 Option（6段详细分布） ----
 function getPieOption(dist) {
-  const notUnderstand = (dist?.['1'] ?? 0) + (dist?.['2'] ?? 0) + (dist?.['3'] ?? 0)
-  const understand = (dist?.['4'] ?? 0) + (dist?.['5'] ?? 0) + (dist?.['6'] ?? 0)
+  const data = [1, 2, 3, 4, 5, 6].map((k) => ({
+    value: dist?.[String(k)] ?? 0,
+    name: scoreLabels[k - 1],
+    itemStyle: { color: scoreColors[k - 1] },
+  }))
   return {
-    tooltip: { trigger: 'item', formatter: '{b}: {c} ({d}%)' },
-    legend: { bottom: 0 },
+    tooltip: { trigger: 'item', formatter: '{b}：{c} 人 ({d}%)' },
+    legend: { bottom: 0, textStyle: { fontSize: 10 } },
     series: [{
       type: 'pie',
-      radius: ['40%', '70%'],
-      center: ['50%', '45%'],
-      data: [
-        { value: notUnderstand, name: '不懂 (1-3分)', itemStyle: { color: '#ef4444' } },
-        { value: understand, name: '懂 (4-6分)', itemStyle: { color: '#22c55e' } },
-      ],
-      label: { formatter: '{b}\n{d}%' },
+      radius: ['35%', '65%'],
+      center: ['50%', '42%'],
+      data,
+      label: { formatter: '{d}%', fontSize: 10 },
+      emphasis: {
+        label: { show: true, fontSize: 12, fontWeight: 'bold', formatter: '{b}\n{c} 人 ({d}%)' },
+      },
     }],
   }
 }
 
-// ---- 初始化图表 ----
-function initCharts() {
-  if (barRef.value && !barChart.value) {
-    barChart.value = echarts.init(barRef.value)
-    barChart.value.setOption(getBarOption(null))
-  }
-  if (pieRef.value && !pieChart.value) {
-    pieChart.value = echarts.init(pieRef.value)
-    pieChart.value.setOption(getPieOption(null))
+// ---- 历史时段微型饼图 ----
+function getMiniPieOption(dist) {
+  const data = [1, 2, 3, 4, 5, 6].map((k) => ({
+    value: dist?.[String(k)] ?? 0,
+    name: scoreLabels[k - 1],
+    itemStyle: { color: scoreColors[k - 1] },
+  }))
+  return {
+    tooltip: { trigger: 'item', formatter: '{b}：{c} 人 ({d}%)', confine: true },
+    series: [{
+      type: 'pie',
+      radius: ['30%', '70%'],
+      center: ['50%', '50%'],
+      data,
+      label: { show: false },
+      emphasis: {
+        label: { show: true, fontSize: 10, formatter: '{d}%' },
+      },
+    }],
   }
 }
 
-// ---- 监听 realtimeStats 变化 → 更新图表 ----
+// ---- 初始化主图表 ----
+function initCharts() {
+  if (barRef.value && !barChart.value) {
+    barChart.value = echarts.init(barRef.value)
+    barChart.value.setOption(getBarOption(props.realtimeStats?.score_distribution ?? null))
+  }
+  if (pieRef.value && !pieChart.value) {
+    pieChart.value = echarts.init(pieRef.value)
+    pieChart.value.setOption(getPieOption(props.realtimeStats?.score_distribution ?? null))
+  }
+}
+
+// ---- 渲染历史时段微型图表 ----
+function renderHistoryCharts() {
+  nextTick(() => {
+    if (!historyContainerRef.value) return
+    const containers = historyContainerRef.value.querySelectorAll('.history-mini-chart')
+
+    // 清理旧实例
+    for (const item of historyCharts.value) {
+      item.chart?.dispose()
+    }
+    historyCharts.value = []
+
+    containers.forEach((el, i) => {
+      const ep = props.historyEpochs?.[i]
+      if (!ep) return
+      const chart = echarts.init(el)
+      chart.setOption(getMiniPieOption(ep.score_distribution))
+      historyCharts.value.push({ epoch: ep.epoch_number, chart })
+    })
+  })
+}
+
+// ---- 监听 realtimeStats 变化 → 更新主图表 ----
 watch(
   () => props.realtimeStats,
   (stats) => {
@@ -99,14 +155,23 @@ watch(
   { deep: true }
 )
 
+// ---- 监听 historyEpochs 变化 → 渲染微型图表 ----
+watch(() => props.historyEpochs?.length, renderHistoryCharts)
+
 // ---- resize 处理 ----
 function handleResize() {
   barChart.value?.resize()
   pieChart.value?.resize()
+  for (const item of historyCharts.value) {
+    item.chart?.resize()
+  }
 }
 
 onMounted(() => {
-  nextTick(initCharts)
+  nextTick(() => {
+    initCharts()
+    renderHistoryCharts()
+  })
   window.addEventListener('resize', handleResize)
 })
 
@@ -116,6 +181,10 @@ onBeforeUnmount(() => {
   pieChart.value?.dispose()
   barChart.value = null
   pieChart.value = null
+  for (const item of historyCharts.value) {
+    item.chart?.dispose()
+  }
+  historyCharts.value = []
 })
 </script>
 
@@ -169,7 +238,7 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <!-- 聊天区 + 历史 Timeline 并排 -->
+    <!-- 聊天区 + 当前 Epoch 并排 -->
     <div class="grid grid-cols-3 gap-4">
       <!-- 聊天区域 (左 2/3) -->
       <div class="col-span-2 bg-white rounded-xl border border-gray-200 flex flex-col" style="height: 320px">
@@ -210,10 +279,10 @@ onBeforeUnmount(() => {
     <div class="bg-white rounded-xl border border-gray-200 p-4">
       <h4 class="text-sm font-medium text-gray-700 mb-3">历史时段</h4>
       <div v-if="!historyEpochs?.length" class="text-center text-gray-400 text-sm py-4">暂无历史数据</div>
-      <div v-else class="flex gap-3 overflow-x-auto pb-2">
+      <div v-else ref="historyContainerRef" class="flex gap-3 overflow-x-auto pb-2">
         <div v-for="ep in historyEpochs" :key="ep.epoch_number"
-          class="shrink-0 w-48 bg-gray-50 rounded-lg border border-gray-200 p-3">
-          <div class="text-xs text-gray-400 mb-1">Epoch {{ ep.epoch_number }}</div>
+          class="shrink-0 w-56 bg-gray-50 rounded-lg border border-gray-200 p-3">
+          <div class="text-xs font-medium text-gray-600 mb-1">Epoch {{ ep.epoch_number }}</div>
           <div class="grid grid-cols-2 gap-1 text-xs">
             <div>
               <span class="text-gray-500">均分:</span>
@@ -232,14 +301,8 @@ onBeforeUnmount(() => {
               <span class="font-medium text-green-600">+{{ ep.understand_gain ?? 0 }}</span>
             </div>
           </div>
-          <!-- 微型分布条 -->
-          <div class="flex gap-0.5 mt-2 h-3">
-            <div v-for="k in 6" :key="k"
-              class="rounded-sm"
-              :class="k <= 3 ? 'bg-red-300' : 'bg-green-300'"
-              :style="{ flex: (ep.score_distribution?.[String(k)] ?? 0) + 0.1 }">
-            </div>
-          </div>
+          <!-- 微型饼图（鼠标悬浮显示各分数人数） -->
+          <div class="history-mini-chart w-full h-28 mt-1"></div>
         </div>
       </div>
     </div>

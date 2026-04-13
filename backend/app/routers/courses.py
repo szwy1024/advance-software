@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
 from app.dependencies import RoleChecker, get_current_user
-from app.ws_manager import get_online_count
+from app.ws_manager import compute_realtime_stats, get_online_count
 from app.models.course import Course, StudentCourse
 from app.models.emoji import EpochStatistics
 from app.models.user import User
@@ -391,6 +391,56 @@ async def update_epoch_interval(
     course.epoch_interval = body.epoch_interval
     await db.commit()
     return R(msg=f"刷新周期已更新为{body.epoch_interval}分钟")
+
+
+# ===================== 当前 Epoch 实时统计（师生）=====================
+
+@router.get("/{course_id}/realtime", response_model=R[dict | None])  # type: ignore[type-arg]
+async def get_realtime_stats(
+    course_id: int,
+    user: User = Depends(RoleChecker("student", "teacher")),
+    db: AsyncSession = Depends(get_db),
+) -> R[dict | None]:  # type: ignore[type-arg]
+    """从 Redis 获取当前 Epoch 的实时聚合数据。无数据时 data 为 null。"""
+    course = await _get_course_or_404(course_id, db)
+    now = datetime.now()
+
+    period_start_hours = {
+        1: (7, 50), 2: (8, 40), 3: (9, 45), 4: (10, 35),
+        5: (11, 25), 6: (12, 15), 7: (13, 5), 8: (14, 0),
+        9: (14, 50), 10: (15, 55), 11: (16, 45), 12: (17, 35),
+        13: (19, 30), 14: (20, 20), 15: (21, 10),
+    }
+
+    if now.isoweekday() != course.day_of_week:
+        return R(data=None)
+
+    start_h, start_m = period_start_hours.get(course.start_period, (0, 0))
+    end_h, end_m = period_start_hours.get(course.end_period, (0, 0))
+    start_total = start_h * 60 + start_m
+    end_total = end_h * 60 + end_m + 45
+    now_total = now.hour * 60 + now.minute
+
+    if not (start_total <= now_total <= end_total):
+        return R(data=None)
+
+    epoch = (now_total - start_total) // course.epoch_interval + 1
+    stats = await compute_realtime_stats(course_id, epoch)
+    online = await get_online_count(course_id)
+
+    total_result = await db.execute(
+        select(func.count()).select_from(StudentCourse).where(
+            StudentCourse.course_id == course_id
+        )
+    )
+    total_enrolled = total_result.scalar_one()
+
+    return R(data={
+        "epoch_number": epoch,
+        "online_count": online,
+        "total_enrolled": total_enrolled,
+        **stats,
+    })
 
 
 # ===================== 学情统计查询（教师）=====================
