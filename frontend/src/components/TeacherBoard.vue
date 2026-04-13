@@ -216,13 +216,19 @@ onBeforeUnmount(() => {
         <div class="w-10 h-10 rounded-full bg-green-50 flex items-center justify-center text-green-600 text-lg font-bold">
           {{ realtimeStats?.understand_gain ?? 0 }}
         </div>
-        <div class="text-sm text-gray-600">变懂人数 <span class="text-xs text-gray-400">(1-3 → 4-6)</span></div>
+        <div>
+          <div class="text-sm font-medium text-gray-700">有收获</div>
+          <div class="text-xs text-gray-400">相比上个时段，从低分(1-3)提升到高分(4-6)的学生</div>
+        </div>
       </div>
       <div class="bg-white rounded-xl border border-gray-200 p-4 flex items-center gap-3">
         <div class="w-10 h-10 rounded-full bg-red-50 flex items-center justify-center text-red-600 text-lg font-bold">
           {{ realtimeStats?.understand_loss ?? 0 }}
         </div>
-        <div class="text-sm text-gray-600">变不懂人数 <span class="text-xs text-gray-400">(4-6 → 1-3)</span></div>
+        <div>
+          <div class="text-sm font-medium text-gray-700">开始听不懂了</div>
+          <div class="text-xs text-gray-400">相比上个时段，从高分(4-6)降至低分(1-3)的学生</div>
+        </div>
       </div>
     </div>
 

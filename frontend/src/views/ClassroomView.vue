@@ -1,5 +1,5 @@
 <script setup>
-import { ref, onMounted, onBeforeUnmount } from 'vue'
+import { ref, watch, onMounted, onBeforeUnmount } from 'vue'
 import api from '@/api/request'
 import { role } from '@/stores/auth'
 import { useClassroomWS } from '@/composables/useClassroomWS'
@@ -25,21 +25,39 @@ const {
 
 // ---- 倒计时 ----
 const countdown = ref('')
+const currentEpoch = ref(0)
 let countdownTimer = null
+let epochIntervalMin = 5 // 缓存刷新周期
 
 function startCountdown(epochEndTs) {
+  if (countdownTimer) clearInterval(countdownTimer)
+
   function tick() {
     const remaining = Math.max(0, Math.floor(epochEndTs - Date.now() / 1000))
     const min = Math.floor(remaining / 60)
     const sec = remaining % 60
     countdown.value = `${min}:${String(sec).padStart(2, '0')}`
-    if (remaining <= 0) {
-      countdown.value = '结算中...'
-    }
   }
   tick()
   countdownTimer = setInterval(tick, 1000)
 }
+
+// 当 epoch_completed 到达时，自动开始下一个 epoch 的倒计时
+watch(
+  () => historyEpochs.value.length,
+  (newLen, oldLen) => {
+    if (newLen > oldLen && currentCourse.value) {
+      // 最新结算的 epoch
+      const lastSettled = historyEpochs.value[newLen - 1]
+      const nextEpoch = (lastSettled?.epoch_number ?? currentEpoch.value) + 1
+      currentEpoch.value = nextEpoch
+
+      // 下一个 epoch 结束时间 = 上一个结束时间 + interval
+      const nextEndTs = Date.now() / 1000 + epochIntervalMin * 60
+      startCountdown(nextEndTs)
+    }
+  }
+)
 
 onBeforeUnmount(() => {
   if (countdownTimer) clearInterval(countdownTimer)
@@ -51,6 +69,8 @@ onMounted(async () => {
     if (res.data.data) {
       currentCourse.value = res.data.data
       const courseId = currentCourse.value.course_id
+      currentEpoch.value = currentCourse.value.current_epoch ?? 0
+      epochIntervalMin = currentCourse.value.epoch_interval ?? 5
 
       // 用 REST 响应初始化在线人数
       onlineCount.value = currentCourse.value.online_count ?? 0
@@ -117,7 +137,7 @@ onMounted(async () => {
             </div>
             <!-- Epoch 倒计时 -->
             <div class="flex items-center gap-1.5 bg-gray-100 px-3 py-1.5 rounded-lg">
-              <span class="text-xs text-gray-500">Epoch {{ currentCourse.current_epoch }}</span>
+              <span class="text-xs text-gray-500">Epoch {{ currentEpoch }}</span>
               <span class="text-sm font-mono font-bold text-blue-600">{{ countdown }}</span>
             </div>
             <div class="text-xs text-gray-400">
