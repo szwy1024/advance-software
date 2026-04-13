@@ -1,5 +1,5 @@
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, onBeforeUnmount } from 'vue'
 import api from '@/api/request'
 import { role } from '@/stores/auth'
 import { useClassroomWS } from '@/composables/useClassroomWS'
@@ -23,12 +23,58 @@ const {
   sendChat,
 } = useClassroomWS()
 
+// ---- 倒计时 ----
+const countdown = ref('')
+let countdownTimer = null
+
+function startCountdown(epochEndTs) {
+  function tick() {
+    const remaining = Math.max(0, Math.floor(epochEndTs - Date.now() / 1000))
+    const min = Math.floor(remaining / 60)
+    const sec = remaining % 60
+    countdown.value = `${min}:${String(sec).padStart(2, '0')}`
+    if (remaining <= 0) {
+      countdown.value = '结算中...'
+    }
+  }
+  tick()
+  countdownTimer = setInterval(tick, 1000)
+}
+
+onBeforeUnmount(() => {
+  if (countdownTimer) clearInterval(countdownTimer)
+})
+
 onMounted(async () => {
   try {
     const res = await api.get('/api/courses/schedule/current')
     if (res.data.data) {
       currentCourse.value = res.data.data
-      connect(currentCourse.value.course_id)
+      const courseId = currentCourse.value.course_id
+
+      // 用 REST 响应初始化在线人数
+      onlineCount.value = currentCourse.value.online_count ?? 0
+      totalEnrolled.value = currentCourse.value.total_enrolled ?? 0
+
+      // 启动倒计时
+      if (currentCourse.value.epoch_end_ts) {
+        startCountdown(currentCourse.value.epoch_end_ts)
+      }
+
+      // 并行加载聊天记录和历史统计，同时连接 WS
+      connect(courseId)
+
+      const [chatRes, statsRes] = await Promise.allSettled([
+        api.get(`/api/courses/${courseId}/chat`),
+        api.get(`/api/courses/${courseId}/statistics/today`),
+      ])
+
+      if (chatRes.status === 'fulfilled' && chatRes.value.data.data) {
+        chatMessages.value = chatRes.value.data.data
+      }
+      if (statsRes.status === 'fulfilled' && statsRes.value.data.data) {
+        historyEpochs.value = statsRes.value.data.data
+      }
     } else {
       noCourse.value = true
     }
@@ -64,6 +110,11 @@ onMounted(async () => {
             <div class="flex items-center gap-1.5">
               <span class="inline-block w-2.5 h-2.5 rounded-full" :class="connected ? 'bg-green-500' : 'bg-red-500'"></span>
               <span class="text-xs text-gray-500">{{ connected ? '已连接' : '未连接' }}</span>
+            </div>
+            <!-- Epoch 倒计时 -->
+            <div class="flex items-center gap-1.5 bg-gray-100 px-3 py-1.5 rounded-lg">
+              <span class="text-xs text-gray-500">Epoch {{ currentCourse.current_epoch }}</span>
+              <span class="text-sm font-mono font-bold text-blue-600">{{ countdown }}</span>
             </div>
             <div class="text-xs text-gray-400">
               刷新周期: {{ currentCourse.epoch_interval }} 分钟

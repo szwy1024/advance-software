@@ -17,6 +17,7 @@ from app.models.emoji import EpochStatistics
 from app.models.user import User
 from app.schemas.common import PageData, R
 from app.schemas.course import (
+    ChatMessageOut,
     CourseCreate,
     CourseOut,
     CourseUpdate,
@@ -296,9 +297,13 @@ async def get_current_course(
         now_total_min = now.hour * 60 + now.minute
 
         if start_h * 60 + start_m <= now_total_min <= end_total_min:
-            # 计算当前是第几个 epoch
+            # 计算当前是第几个 epoch 及其结束时间
             elapsed_min = now_total_min - (start_h * 60 + start_m)
             current_epoch = elapsed_min // course.epoch_interval + 1
+            # epoch 结束时刻 = 课程开始 + current_epoch * interval 分钟
+            epoch_end_min = (start_h * 60 + start_m) + current_epoch * course.epoch_interval
+            epoch_end_dt = now.replace(hour=epoch_end_min // 60, minute=epoch_end_min % 60, second=0, microsecond=0)
+            epoch_end_ts = epoch_end_dt.timestamp()
 
             # 统计选课总人数
             total_result = await db.execute(
@@ -319,6 +324,7 @@ async def get_current_course(
                     current_epoch=current_epoch,
                     online_count=await get_online_count(course.id),
                     total_enrolled=total_enrolled,
+                    epoch_end_ts=epoch_end_ts,
                 )
             )
 
@@ -536,3 +542,90 @@ async def export_statistics(
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers={"Content-Disposition": f"attachment; filename*=UTF-8''{filename}"},
     )
+
+
+# ===================== 聊天记录查询（师生）=====================
+
+@router.get("/{course_id}/chat", response_model=R[list[ChatMessageOut]])
+async def get_chat_history(
+    course_id: int,
+    limit: int = Query(100, ge=1, le=500, description="最多返回条数"),
+    user: User = Depends(RoleChecker("student", "teacher")),
+    db: AsyncSession = Depends(get_db),
+) -> R[list[ChatMessageOut]]:
+    """获取课程今日的聊天记录（最近 N 条）。"""
+    from app.models.chat import ChatMessage
+
+    today = date.today()
+    result = await db.execute(
+        select(ChatMessage)
+        .where(
+            ChatMessage.course_id == course_id,
+            func.date(ChatMessage.created_at) == today,
+        )
+        .order_by(ChatMessage.id.desc())
+        .limit(limit)
+    )
+    messages = list(reversed(result.scalars().all()))
+
+    # 批量获取用户名和角色
+    user_ids = {m.user_id for m in messages}
+    if user_ids:
+        users_result = await db.execute(
+            select(User).where(User.id.in_(user_ids))
+        )
+        user_map = {u.id: u for u in users_result.scalars().all()}
+    else:
+        user_map = {}
+
+    items = [
+        ChatMessageOut(
+            message_id=m.id,
+            user_id=m.user_id,
+            user_name=user_map.get(m.user_id, User()).name or "",
+            user_role=user_map.get(m.user_id, User()).role or "",
+            content_type=m.content_type,
+            content=m.content,
+            created_at=m.created_at.isoformat() if m.created_at else "",
+        )
+        for m in messages
+    ]
+    return R(data=items)
+
+
+# ===================== 今日统计查询（师生）=====================
+
+@router.get("/{course_id}/statistics/today", response_model=R[list[EpochStatisticsOut]])
+async def get_today_statistics(
+    course_id: int,
+    user: User = Depends(RoleChecker("student", "teacher")),
+    db: AsyncSession = Depends(get_db),
+) -> R[list[EpochStatisticsOut]]:
+    """查询课程今日已结算的历史 Epoch 统计。"""
+    today = date.today()
+    result = await db.execute(
+        select(EpochStatistics)
+        .where(
+            EpochStatistics.course_id == course_id,
+            EpochStatistics.session_date == today,
+        )
+        .order_by(EpochStatistics.epoch_number)
+    )
+    stats = result.scalars().all()
+
+    items = [
+        EpochStatisticsOut(
+            epoch_number=s.epoch_number,
+            participant_count=s.participant_count,
+            avg_score=s.avg_score,
+            variance=s.variance,
+            score_distribution={
+                "1": s.score_1_count, "2": s.score_2_count, "3": s.score_3_count,
+                "4": s.score_4_count, "5": s.score_5_count, "6": s.score_6_count,
+            },
+            understand_gain=s.understand_gain,
+            understand_loss=s.understand_loss,
+        )
+        for s in stats
+    ]
+    return R(data=items)

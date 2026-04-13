@@ -78,6 +78,17 @@ class CurrentCourseResponse(BaseModel):
     current_epoch: int
     online_count: int
     total_enrolled: int
+    epoch_end_ts: float  # 当前 epoch 结束的 UNIX 时间戳（秒）
+
+
+class ChatMessageOut(BaseModel):
+    message_id: int
+    user_id: int
+    user_name: str
+    user_role: str
+    content_type: str
+    content: str
+    created_at: str
 
 
 # ---- 统计 ----
